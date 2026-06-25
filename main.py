@@ -44,7 +44,7 @@ async def chat(request: ChatRequest) -> ChatResponse:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     agent = sessions[session_id]
-    if request.message.strip() == "":
+    if not agent.state.history or request.message.strip() in {"", "START_SURVEY"}:
         reply = agent.start_survey()
     else:
         reply = agent.handle_user_input(request.message)

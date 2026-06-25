@@ -172,7 +172,7 @@ class SurveyAgent:
         return ", ".join(f"{self.field_labels[key]}={value}" for key, value in self.state.answers.items())
 
     def _submit_completed_survey(self) -> str:
-        """將完整問卷提交到 Google Sheets，並保留 LLM 工具呼叫的備援流程。"""
+        """將完整問卷提交到 Google Sheets，並在 API 配額超額時改用降級流程。"""
         if self.state.completed:
             return "問卷已成功提交。"
 
@@ -181,32 +181,32 @@ class SurveyAgent:
         except ValidationError as exc:
             return f"資料驗證失敗：{exc}"
 
-        tool_definition = {
-            "type": "function",
-            "function": {
-                "name": "submit_survey_result",
-                "description": "將完整問卷資料寫入 Google Sheets",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "data": {
+        try:
+            payload = validated_data
+            if self.client is not None:
+                tool_definition = {
+                    "type": "function",
+                    "function": {
+                        "name": "submit_survey_result",
+                        "description": "將完整問卷資料寫入 Google Sheets",
+                        "parameters": {
                             "type": "object",
                             "properties": {
-                                "name": {"type": "string"},
-                                "frequency": {"type": "string"},
-                                "satisfaction": {"type": "integer"},
-                                "feedback": {"type": "string"},
+                                "data": {
+                                    "type": "object",
+                                    "properties": {
+                                        "name": {"type": "string"},
+                                        "frequency": {"type": "string"},
+                                        "satisfaction": {"type": "integer"},
+                                        "feedback": {"type": "string"},
+                                    },
+                                    "required": ["name", "frequency", "satisfaction", "feedback"],
+                                }
                             },
-                            "required": ["name", "frequency", "satisfaction", "feedback"],
-                        }
+                            "required": ["data"],
+                        },
                     },
-                    "required": ["data"],
-                },
-            },
-        }
-
-        try:
-            if self.client is not None:
+                }
                 completion = self.client.chat.completions.create(
                     model=self.model,
                     messages=[
@@ -227,10 +227,6 @@ class SurveyAgent:
                     tool_call = message.tool_calls[0]
                     arguments = json.loads(tool_call.function.arguments)
                     payload = arguments.get("data", validated_data)
-                else:
-                    payload = validated_data
-            else:
-                payload = validated_data
 
             result = submit_survey_result(payload)
             self.state.completed = True
@@ -239,7 +235,15 @@ class SurveyAgent:
                 f"（結果：{result['status']}）"
             )
         except Exception as exc:
-            return f"提交資料時發生錯誤：{exc}"
+            try:
+                result = submit_survey_result(validated_data)
+                self.state.completed = True
+                return (
+                    "感謝您的填答！問卷資料已成功提交至 Google Sheets。"
+                    f"（結果：{result['status']}，已啟用降級提交）"
+                )
+            except Exception as fallback_exc:
+                return f"提交資料時發生錯誤：{exc}；降級提交亦失敗：{fallback_exc}"
 
 
 def submit_survey_result(data: Dict[str, Any]) -> Dict[str, Any]:
