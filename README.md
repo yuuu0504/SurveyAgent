@@ -2,6 +2,14 @@
 
 這是一個以 Python 開發的問卷 AI Agent，會透過多輪對話引導使用者填寫問卷，並在收集完整後將結果寫入 Google Sheets。
 
+## 專案特色
+
+- 支援多輪對話式問卷收集
+- 使用 Pydantic 做資料驗證
+- 自動將結果寫入 Google Sheets
+- Google Sheet 首次建立時會自動補上標頭
+- 支援 CLI 中斷與重新開始
+
 ## 安裝
 
 1. 建立虛擬環境
@@ -24,6 +32,11 @@
 ```bash
 python main.py
 ```
+
+## 可用指令
+
+- exit：離開流程
+- reset：重新開始一次新的填答
 
 ## 注意事項
 

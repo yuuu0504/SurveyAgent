@@ -7,6 +7,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+HEADERS = ["timestamp", "name", "frequency", "satisfaction", "feedback"]
+
 
 def _get_service_account_client() -> gspread.Client:
     """建立 Google Sheets 客戶端。"""
@@ -20,6 +22,13 @@ def _get_service_account_client() -> gspread.Client:
     return gspread.service_account(filename=credentials_path)
 
 
+def _ensure_sheet_headers(worksheet: Any) -> None:
+    """確保 Google Sheet 的第一列為標頭。"""
+    existing_values = worksheet.get_all_values()
+    if not existing_values or existing_values[0] != HEADERS:
+        worksheet.insert_row(HEADERS, 1)
+
+
 def submit_to_google_sheet(data: Dict[str, Any]) -> Dict[str, Any]:
     """將問卷資料寫入 Google Sheet，並附上時間戳記。"""
     sheet_name = os.getenv("GOOGLE_SHEET_NAME", "survey_results").strip()
@@ -28,8 +37,7 @@ def submit_to_google_sheet(data: Dict[str, Any]) -> Dict[str, Any]:
 
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     row_data = {"timestamp": timestamp, **data}
-    headers = ["timestamp", "name", "frequency", "satisfaction", "feedback"]
-    values = [row_data.get(header, "") for header in headers]
+    values = [row_data.get(header, "") for header in HEADERS]
 
     try:
         client = _get_service_account_client()
@@ -40,10 +48,7 @@ def submit_to_google_sheet(data: Dict[str, Any]) -> Dict[str, Any]:
         raise RuntimeError(f"連線 Google Sheets 失敗: {exc}") from exc
 
     worksheet = spreadsheet.sheet1
-    existing_values = worksheet.get_all_values()
-    if not existing_values or existing_values[0] != headers:
-        worksheet.insert_row(headers, 1)
-
+    _ensure_sheet_headers(worksheet)
     worksheet.append_row(values)
 
     return {
