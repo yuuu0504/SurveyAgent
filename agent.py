@@ -1,7 +1,7 @@
 import json
 import os
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from dotenv import load_dotenv
 from openai import OpenAI
@@ -18,7 +18,7 @@ class SurveyData(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: constr(min_length=1) = Field(description="使用者姓名")
-    frequency: str = Field(description="使用頻率，只能是每天、每週或偶爾")
+    frequency: Literal["每天", "每週", "偶爾"] = Field(description="使用頻率，只能是每天、每週或偶爾")
     satisfaction: conint(ge=1, le=5) = Field(description="滿意度，1 到 5 的整數")
     feedback: constr(min_length=1) = Field(description="建議回饋")
 
@@ -45,22 +45,23 @@ class SurveyConversationState:
 class SurveyAgent:
     """負責引導多輪問卷對話，並在收集完畢後呼叫 Google Sheets 寫入。"""
 
-    def __init__(self, model: str = "gpt-4o-mini") -> None:
-        api_key = os.getenv("OPENAI_API_KEY")
-        if not api_key:
-            raise RuntimeError("OPENAI_API_KEY 未設定。請在 .env 中提供金鑰。")
+    def __init__(self, model: Optional[str] = None) -> None:
+        api_key = os.getenv("OPENAI_API_KEY", "").strip()
+        base_url = os.getenv("OPENAI_BASE_URL", "").strip() or None
+        self.model = model or os.getenv("MODEL_NAME", "gpt-4o-mini")
+        self.client = None
 
-        self.client = OpenAI(api_key=api_key)
-        self.model = model
+        if api_key:
+            self.client = OpenAI(api_key=api_key, base_url=base_url)
+
         self.state = SurveyConversationState()
         self.system_prompt = (
             "你是一個負責收集問卷資料的 AI Agent。"
             "你的任務是依序引導使用者回答以下欄位，且每次只能詢問一個問題："
             "1. 姓名 2. 使用頻率（只能是『每天』、『每週』或『偶爾』）"
             "3. 滿意度（只能是 1 到 5 的整數）4. 建議回饋。"
-            "規則：請保持友善、簡潔，並且在收到使用者輸入後，"
-            "若內容無效，請簡短說明並重新問同一個欄位；若所有欄位都已完成，"
-            "請使用 submit_survey_result 工具提交資料。"
+            "規則：請保持友善、簡潔，並在收到使用者輸入後做驗證。"
+            "若內容無效，請簡短說明並重新問同一個欄位。"
         )
         self.field_labels = {
             "name": "姓名",
@@ -131,23 +132,26 @@ class SurveyAgent:
             return self._submit_completed_survey()
 
         base_prompt = self._build_base_question(next_field)
-        try:
-            completion = self.client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {"role": "system", "content": self.system_prompt},
-                    {
-                        "role": "user",
-                        "content": (
-                            f"目前已收集的欄位：{self._summarize_answers()}。"
-                            f"請用繁體中文、友善且簡短的方式，詢問下一個問題：{base_prompt}"
-                        ),
-                    },
-                ],
-            )
-            prompt_text = completion.choices[0].message.content.strip() or base_prompt
-        except Exception:
-            prompt_text = base_prompt
+        prompt_text = base_prompt
+
+        if self.client is not None:
+            try:
+                completion = self.client.chat.completions.create(
+                    model=self.model,
+                    messages=[
+                        {"role": "system", "content": self.system_prompt},
+                        {
+                            "role": "user",
+                            "content": (
+                                f"目前已收集的欄位：{self._summarize_answers()}。"
+                                f"請用繁體中文、友善且簡短的方式，詢問下一個問題：{base_prompt}"
+                            ),
+                        },
+                    ],
+                )
+                prompt_text = completion.choices[0].message.content.strip() or base_prompt
+            except Exception:
+                prompt_text = base_prompt
 
         self.state.history.append({"role": "assistant", "content": prompt_text})
         return prompt_text
@@ -168,7 +172,7 @@ class SurveyAgent:
         return ", ".join(f"{self.field_labels[key]}={value}" for key, value in self.state.answers.items())
 
     def _submit_completed_survey(self) -> str:
-        """使用 Function Calling 將完整問卷提交到 Google Sheets。"""
+        """將完整問卷提交到 Google Sheets，並保留 LLM 工具呼叫的備援流程。"""
         if self.state.completed:
             return "問卷已成功提交。"
 
@@ -202,27 +206,33 @@ class SurveyAgent:
         }
 
         try:
-            completion = self.client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {"role": "system", "content": self.system_prompt},
-                    {
-                        "role": "user",
-                        "content": (
-                            "所有欄位已收集完成，請立即使用 submit_survey_result 工具提交資料。"
-                            f"資料內容：{json.dumps(validated_data, ensure_ascii=False)}"
-                        ),
-                    },
-                ],
-                tools=[tool_definition],
-                tool_choice={"type": "function", "function": {"name": "submit_survey_result"}},
-            )
-            tool_call = completion.choices[0].message.tool_calls[0]
-            arguments = json.loads(tool_call.function.arguments)
-            if "data" not in arguments:
-                raise ValueError("工具呼叫缺少資料內容。")
+            if self.client is not None:
+                completion = self.client.chat.completions.create(
+                    model=self.model,
+                    messages=[
+                        {"role": "system", "content": self.system_prompt},
+                        {
+                            "role": "user",
+                            "content": (
+                                "所有欄位已收集完成，請立即提交資料。"
+                                f"資料內容：{json.dumps(validated_data, ensure_ascii=False)}"
+                            ),
+                        },
+                    ],
+                    tools=[tool_definition],
+                    tool_choice="auto",
+                )
+                message = completion.choices[0].message
+                if getattr(message, "tool_calls", None):
+                    tool_call = message.tool_calls[0]
+                    arguments = json.loads(tool_call.function.arguments)
+                    payload = arguments.get("data", validated_data)
+                else:
+                    payload = validated_data
+            else:
+                payload = validated_data
 
-            result = submit_survey_result(arguments["data"])
+            result = submit_survey_result(payload)
             self.state.completed = True
             return (
                 "感謝您的填答！問卷資料已成功提交至 Google Sheets。"

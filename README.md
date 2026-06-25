@@ -17,6 +17,7 @@
    ```bash
    copy .env.example .env
    ```
+4. 準備 Google Service Account 憑證 JSON，並在 .env 中設定 GOOGLE_APPLICATION_CREDENTIALS。
 
 ## 執行
 
@@ -26,5 +27,6 @@ python main.py
 
 ## 注意事項
 
-- 需要提供有效的 OpenAI API Key。
-- Google Sheets 需要配置服務帳戶憑證 JSON，並在 .env 中指定其路徑。
+- 需要提供有效的 OpenAI API Key，或使用 OpenAI 相容的 API 端點。
+- Google Sheets 需要配置服務帳戶，並授予「編輯」權限。
+- 問卷欄位會依序詢問，並在所有欄位收齊後自動寫入 Sheets。

@@ -1,5 +1,3 @@
-import os
-
 from dotenv import load_dotenv
 
 from agent import SurveyAgent
@@ -12,7 +10,12 @@ def main() -> None:
     print("歡迎使用問卷 AI Agent")
     print("請依照提示依序回答問題。輸入 'exit' 可離開。")
 
-    agent = SurveyAgent()
+    try:
+        agent = SurveyAgent()
+    except Exception as exc:
+        print(f"初始化失敗：{exc}")
+        return
+
     prompt = agent.start_survey()
     print(prompt)
 

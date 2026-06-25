@@ -10,7 +10,7 @@ load_dotenv()
 
 def _get_service_account_client() -> gspread.Client:
     """建立 Google Sheets 客戶端。"""
-    credentials_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+    credentials_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
     if not credentials_path:
         raise RuntimeError("GOOGLE_APPLICATION_CREDENTIALS 未設定。請在 .env 中提供憑證檔案路徑。")
 
@@ -22,16 +22,12 @@ def _get_service_account_client() -> gspread.Client:
 
 def submit_to_google_sheet(data: Dict[str, Any]) -> Dict[str, Any]:
     """將問卷資料寫入 Google Sheet，並附上時間戳記。"""
-    sheet_name = os.getenv("GOOGLE_SHEET_NAME", "survey_results")
+    sheet_name = os.getenv("GOOGLE_SHEET_NAME", "survey_results").strip()
     if not sheet_name:
         raise ValueError("GOOGLE_SHEET_NAME 未設定。")
 
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    row_data = {
-        "timestamp": timestamp,
-        **data,
-    }
-
+    row_data = {"timestamp": timestamp, **data}
     headers = ["timestamp", "name", "frequency", "satisfaction", "feedback"]
     values = [row_data.get(header, "") for header in headers]
 
@@ -40,6 +36,8 @@ def submit_to_google_sheet(data: Dict[str, Any]) -> Dict[str, Any]:
         spreadsheet = client.open(sheet_name)
     except gspread.exceptions.SpreadsheetNotFound:
         spreadsheet = client.create(sheet_name)
+    except Exception as exc:
+        raise RuntimeError(f"連線 Google Sheets 失敗: {exc}") from exc
 
     worksheet = spreadsheet.sheet1
     existing_values = worksheet.get_all_values()
