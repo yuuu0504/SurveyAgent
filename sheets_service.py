@@ -1,5 +1,6 @@
 import os
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Dict
 
 import gspread
@@ -8,17 +9,33 @@ from dotenv import load_dotenv
 load_dotenv()
 
 HEADERS = ["timestamp", "name", "frequency", "satisfaction", "feedback"]
+PROJECT_ROOT = Path(__file__).resolve().parent
+
+
+def _resolve_credentials_path() -> str:
+    """解析 Google 憑證檔案路徑，支援相對路徑與專案根目錄。"""
+    credentials_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
+    if not credentials_path:
+        fallback = PROJECT_ROOT / "credentials.json"
+        if fallback.exists():
+            return str(fallback)
+        raise RuntimeError(
+            "GOOGLE_APPLICATION_CREDENTIALS 未設定。請在 .env 中提供憑證檔案路徑，或將 credentials.json 放在專案根目錄。"
+        )
+
+    path = Path(credentials_path)
+    if not path.is_absolute():
+        path = PROJECT_ROOT / path
+
+    if not path.exists():
+        raise FileNotFoundError(f"找不到 Google 憑證檔案: {path}")
+
+    return str(path)
 
 
 def _get_service_account_client() -> gspread.Client:
     """建立 Google Sheets 客戶端。"""
-    credentials_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
-    if not credentials_path:
-        raise RuntimeError("GOOGLE_APPLICATION_CREDENTIALS 未設定。請在 .env 中提供憑證檔案路徑。")
-
-    if not os.path.exists(credentials_path):
-        raise FileNotFoundError(f"找不到 Google 憑證檔案: {credentials_path}")
-
+    credentials_path = _resolve_credentials_path()
     return gspread.service_account(filename=credentials_path)
 
 
