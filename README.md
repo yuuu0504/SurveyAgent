@@ -1,0 +1,30 @@
+# Survey AI Agent
+
+這是一個以 Python 開發的問卷 AI Agent，會透過多輪對話引導使用者填寫問卷，並在收集完整後將結果寫入 Google Sheets。
+
+## 安裝
+
+1. 建立虛擬環境
+   ```bash
+   python -m venv .venv
+   .venv\Scripts\activate
+   ```
+2. 安裝依賴
+   ```bash
+   pip install -r requirements.txt
+   ```
+3. 複製環境變數範本並填入實際值
+   ```bash
+   copy .env.example .env
+   ```
+
+## 執行
+
+```bash
+python main.py
+```
+
+## 注意事項
+
+- 需要提供有效的 OpenAI API Key。
+- Google Sheets 需要配置服務帳戶憑證 JSON，並在 .env 中指定其路徑。

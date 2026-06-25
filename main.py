@@ -1,0 +1,32 @@
+import os
+
+from dotenv import load_dotenv
+
+from agent import SurveyAgent
+
+load_dotenv()
+
+
+def main() -> None:
+    """啟動 CLI 對話介面，讓使用者可逐步填寫問卷。"""
+    print("歡迎使用問卷 AI Agent")
+    print("請依照提示依序回答問題。輸入 'exit' 可離開。")
+
+    agent = SurveyAgent()
+    prompt = agent.start_survey()
+    print(prompt)
+
+    while True:
+        user_input = input("你：").strip()
+        if user_input.lower() in {"exit", "quit"}:
+            print("已離開問卷流程。")
+            break
+
+        response = agent.handle_user_input(user_input)
+        print(f"Agent：{response}")
+        if agent.state.completed:
+            break
+
+
+if __name__ == "__main__":
+    main()
