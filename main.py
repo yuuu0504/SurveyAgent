@@ -2,10 +2,8 @@ import os
 import uuid
 from typing import Dict
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
-from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from dotenv import load_dotenv
 
@@ -14,16 +12,13 @@ from agent import SurveyAgent
 load_dotenv()
 
 app = FastAPI(title="Survey AI Agent", description="網頁版問卷 AI Agent")
-app.mount("/static", StaticFiles(directory="static"), name="static")
-
-templates = Jinja2Templates(directory="templates")
 
 sessions: Dict[str, SurveyAgent] = {}
 
 
 class ChatRequest(BaseModel):
-    session_id: str
-    message: str
+    session_id: str | None = None
+    message: str = ""
 
 
 class ChatResponse(BaseModel):
@@ -33,8 +28,10 @@ class ChatResponse(BaseModel):
 
 
 @app.get("/", response_class=HTMLResponse)
-async def index() -> HTMLResponse:
-    return templates.TemplateResponse("index.html", {"request": {}})
+async def index(request: Request) -> HTMLResponse:
+    html_path = os.path.join(os.path.dirname(__file__), "templates", "index.html")
+    with open(html_path, "r", encoding="utf-8") as f:
+        return HTMLResponse(content=f.read())
 
 
 @app.post("/chat", response_model=ChatResponse)
@@ -47,7 +44,7 @@ async def chat(request: ChatRequest) -> ChatResponse:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     agent = sessions[session_id]
-    if not agent.state.history:
+    if request.message.strip() == "":
         reply = agent.start_survey()
     else:
         reply = agent.handle_user_input(request.message)
