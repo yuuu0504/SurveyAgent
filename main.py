@@ -1,42 +1,62 @@
+import os
+import uuid
+from typing import Dict
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel
 from dotenv import load_dotenv
 
 from agent import SurveyAgent
 
 load_dotenv()
 
+app = FastAPI(title="Survey AI Agent", description="網頁版問卷 AI Agent")
+app.mount("/static", StaticFiles(directory="static"), name="static")
 
-def main() -> None:
-    """啟動 CLI 對話介面，讓使用者可逐步填寫問卷。"""
-    print("歡迎使用問卷 AI Agent")
-    print("請依照提示依序回答問題。")
-    print("可輸入 'exit' 離開，或 'reset' 重新開始一次填答。")
+templates = Jinja2Templates(directory="templates")
 
-    try:
-        agent = SurveyAgent()
-    except Exception as exc:
-        print(f"初始化失敗：{exc}")
-        return
+sessions: Dict[str, SurveyAgent] = {}
 
-    prompt = agent.start_survey()
-    print(prompt)
 
-    while True:
-        user_input = input("你：").strip()
-        if user_input.lower() in {"exit", "quit"}:
-            print("已離開問卷流程。")
-            break
+class ChatRequest(BaseModel):
+    session_id: str
+    message: str
 
-        if user_input.lower() == "reset":
-            agent = SurveyAgent()
-            print("已重新開始新的問卷流程。")
-            print(agent.start_survey())
-            continue
 
-        response = agent.handle_user_input(user_input)
-        print(f"Agent：{response}")
-        if agent.state.completed:
-            break
+class ChatResponse(BaseModel):
+    reply: str
+    session_id: str
+    completed: bool
+
+
+@app.get("/", response_class=HTMLResponse)
+async def index() -> HTMLResponse:
+    return templates.TemplateResponse("index.html", {"request": {}})
+
+
+@app.post("/chat", response_model=ChatResponse)
+async def chat(request: ChatRequest) -> ChatResponse:
+    session_id = request.session_id or str(uuid.uuid4())
+    if session_id not in sessions:
+        try:
+            sessions[session_id] = SurveyAgent()
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    agent = sessions[session_id]
+    if not agent.state.history:
+        reply = agent.start_survey()
+    else:
+        reply = agent.handle_user_input(request.message)
+
+    return ChatResponse(reply=reply, session_id=session_id, completed=agent.state.completed)
 
 
 if __name__ == "__main__":
-    main()
+    import uvicorn
+
+    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+
