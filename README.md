@@ -35,7 +35,7 @@ python main.py
 
 ## 無法讀取
 
-- credentials.json中client_email手動加入到共用編輯
+- credentials.json中client_email手動加入到google sheets共用編輯
 
 ## 網域測試
 
