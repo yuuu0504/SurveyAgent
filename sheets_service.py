@@ -8,7 +8,14 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-HEADERS = ["timestamp", "name", "frequency", "satisfaction", "feedback"]
+HEADERS = [
+    "timestamp",
+    "name",
+    "coffee_frequency",
+    "brand_importance",
+    "caffeine_label_importance",
+    "suggestions",
+]
 PROJECT_ROOT = Path(__file__).resolve().parent
 
 

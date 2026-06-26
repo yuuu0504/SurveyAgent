@@ -18,9 +18,10 @@ class SurveyData(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: constr(min_length=1) = Field(description="使用者姓名")
-    frequency: Literal["每天", "每週", "偶爾"] = Field(description="使用頻率，只能是每天、每週或偶爾")
-    satisfaction: conint(ge=1, le=5) = Field(description="滿意度，1 到 5 的整數")
-    feedback: constr(min_length=1) = Field(description="建議回饋")
+    coffee_frequency: Literal["每天", "每週", "偶爾"] = Field(description="喝咖啡頻率，只能是每天、每週或偶爾")
+    brand_importance: conint(ge=1, le=5) = Field(description="咖啡品牌重要度，1 到 5 的整數")
+    caffeine_label_importance: conint(ge=1, le=5) = Field(description="有標示咖啡因重要度，1 到 5 的整數")
+    suggestions: constr(min_length=1) = Field(description="使用者建議")
 
 
 @dataclass
@@ -32,7 +33,7 @@ class SurveyConversationState:
     completed: bool = False
 
     def get_next_field(self) -> Optional[str]:
-        field_order = ["name", "frequency", "satisfaction", "feedback"]
+        field_order = ["name", "coffee_frequency", "brand_importance", "caffeine_label_importance", "suggestions"]
         for field_name in field_order:
             if field_name not in self.answers:
                 return field_name
@@ -57,17 +58,20 @@ class SurveyAgent:
         self.state = SurveyConversationState()
         self.system_prompt = (
             "你是一個負責收集問卷資料的 AI Agent。"
-            "你的任務是依序引導使用者回答以下欄位，且每次只能詢問一個問題："
-            "1. 姓名 2. 使用頻率（只能是『每天』、『每週』或『偶爾』）"
-            "3. 滿意度（只能是 1 到 5 的整數）4. 建議回饋。"
+            "你的任務是依序引導使用者回答以下 5 個問卷欄位，且每次只能詢問一個問題："
+            "1. 姓名 2. 喝咖啡頻率（只能是『每天』、『每週』或『偶爾』）"
+            "3. 咖啡品牌重要度（只能是 1 到 5 的整數）"
+            "4. 有標示咖啡因重要度（只能是 1 到 5 的整數）"
+            "5. 建議內容。"
             "規則：請保持友善、簡潔，並在收到使用者輸入後做驗證。"
             "若內容無效，請簡短說明並重新問同一個欄位。"
         )
         self.field_labels = {
             "name": "姓名",
-            "frequency": "使用頻率",
-            "satisfaction": "滿意度",
-            "feedback": "建議回饋",
+            "coffee_frequency": "喝咖啡頻率",
+            "brand_importance": "咖啡品牌重要度",
+            "caffeine_label_importance": "有標示咖啡因重要度",
+            "suggestions": "建議",
         }
 
     def start_survey(self) -> str:
@@ -100,29 +104,33 @@ class SurveyAgent:
         value = raw_value.strip()
         if field_name == "name":
             return value if value else None
-        if field_name == "frequency":
+        if field_name == "coffee_frequency":
             normalized = value.replace(" ", "")
             if normalized in {"每天", "每週", "偶爾"}:
                 return normalized
             return None
-        if field_name == "satisfaction":
+        if field_name in {"brand_importance", "caffeine_label_importance"}:
             try:
                 number = int(value)
             except ValueError:
                 return None
             return number if 1 <= number <= 5 else None
-        if field_name == "feedback":
+        if field_name == "suggestions":
             return value if value else None
         return None
 
     def _build_validation_error_message(self, field_name: str) -> str:
         """建立欄位驗證失敗的提示訊息。"""
-        if field_name == "frequency":
-            return "使用頻率只能填寫『每天』、『每週』或『偶爾』，請重新輸入。"
-        if field_name == "satisfaction":
-            return "滿意度必須是 1 到 5 的整數，請重新輸入。"
         if field_name == "name":
             return "姓名不能為空，請輸入您的姓名。"
+        if field_name == "coffee_frequency":
+            return "喝咖啡頻率只能填寫『每天』、『每週』或『偶爾』，請重新輸入。"
+        if field_name == "brand_importance":
+            return "咖啡品牌重要度必須是 1 到 5 的整數，請重新輸入。"
+        if field_name == "caffeine_label_importance":
+            return "有標示咖啡因重要度必須是 1 到 5 的整數，請重新輸入。"
+        if field_name == "suggestions":
+            return "建議內容不能為空，請輸入您的建議。"
         return "輸入內容無效，請重新輸入。"
 
     def _ask_next_question(self) -> str:
@@ -160,11 +168,15 @@ class SurveyAgent:
         """建立基礎問題字串。"""
         if field_name == "name":
             return "請輸入您的姓名。"
-        if field_name == "frequency":
-            return "請輸入您的使用頻率（每天 / 每週 / 偶爾）。"
-        if field_name == "satisfaction":
-            return "請輸入您的滿意度（1 到 5 的整數）。"
-        return "請輸入您的建議回饋。"
+        if field_name == "coffee_frequency":
+            return "請輸入您的喝咖啡頻率（每天 / 每週 / 偶爾）。"
+        if field_name == "brand_importance":
+            return "請輸入咖啡品牌重要度（1 到 5 的整數）。"
+        if field_name == "caffeine_label_importance":
+            return "請輸入有標示咖啡因重要度（1 到 5 的整數）。"
+        if field_name == "suggestions":
+            return "請輸入您的建議。"
+        return "請輸入您的建議。"
 
     def _summarize_answers(self) -> str:
         if not self.state.answers:
@@ -196,11 +208,18 @@ class SurveyAgent:
                                     "type": "object",
                                     "properties": {
                                         "name": {"type": "string"},
-                                        "frequency": {"type": "string"},
-                                        "satisfaction": {"type": "integer"},
-                                        "feedback": {"type": "string"},
+                                        "coffee_frequency": {"type": "string"},
+                                        "brand_importance": {"type": "integer"},
+                                        "caffeine_label_importance": {"type": "integer"},
+                                        "suggestions": {"type": "string"},
                                     },
-                                    "required": ["name", "frequency", "satisfaction", "feedback"],
+                                    "required": [
+                                        "name",
+                                        "coffee_frequency",
+                                        "brand_importance",
+                                        "caffeine_label_importance",
+                                        "suggestions",
+                                    ],
                                 }
                             },
                             "required": ["data"],
