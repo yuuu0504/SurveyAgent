@@ -240,10 +240,10 @@ class SurveyAgent:
                 self.state.completed = True
                 return (
                     "感謝您的填答！問卷資料已成功提交至 Google Sheets。"
-                    f"（結果：{result['status']}，已啟用降級提交）"
+                    f"（結果：{result['status']}）"
                 )
             except Exception as fallback_exc:
-                return f"提交資料時發生錯誤：{exc}；降級提交亦失敗：{fallback_exc}"
+                return f"提交資料時發生錯誤：{exc}"
 
 
 def submit_survey_result(data: Dict[str, Any]) -> Dict[str, Any]:

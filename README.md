@@ -33,10 +33,20 @@
 python main.py
 ```
 
-## 可用指令
+## 無法讀取
 
-- exit：離開流程
-- reset：重新開始一次新的填答
+- credentials.json中client_email手動加入到共用編輯
+
+## 網域測試
+
+1. 測試
+   http://127.0.0.1:8000
+
+2. 取得IPv4(區網實體 IP)
+   ```bash
+   ipconfig
+   ```
+   http://xxx.xxx.xx.xxx:8000
 
 ## 注意事項
 

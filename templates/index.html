@@ -92,15 +92,18 @@
             color: #6b7280;
             font-size: 0.95rem;
         }
+        /* 調整為整欄按鈕樣式 */
         .exit-button {
-            display: inline-block;
-            margin-top: 8px;
-            padding: 10px 16px;
+            width: 100%;
+            padding: 12px;
             border: none;
             border-radius: 999px;
             background: #ef4444;
             color: white;
             cursor: pointer;
+            font-size: 1rem;
+            font-weight: 600;
+            text-align: center;
         }
     </style>
 </head>
@@ -109,7 +112,7 @@
         <div class="chat-header">問卷 AI Agent</div>
         <div class="messages" id="messages"></div>
         <div class="status" id="status">準備就緒</div>
-        <div class="composer">
+        <div class="composer" id="composer">
             <input id="messageInput" placeholder="請輸入您的回答..." />
             <button id="sendButton">送出</button>
         </div>
@@ -120,6 +123,7 @@
         const inputEl = document.getElementById('messageInput');
         const sendButton = document.getElementById('sendButton');
         const statusEl = document.getElementById('status');
+        const composerEl = document.getElementById('composer');
 
         let sessionId = localStorage.getItem('survey_session_id');
         let isSending = false;
@@ -143,6 +147,9 @@
         }
 
         function setBusy(busy) {
+            // 如果已經進入完成狀態（輸入欄位已被清空），則不再處理狀態
+            if (!document.getElementById('messageInput')) return;
+            
             isSending = busy;
             inputEl.disabled = busy;
             sendButton.disabled = busy;
@@ -207,14 +214,14 @@
         }
 
         function showExitButton() {
-            const composer = document.querySelector('.composer');
-            if (!composer.querySelector('.exit-button')) {
-                const button = document.createElement('button');
-                button.className = 'exit-button';
-                button.textContent = '離開網頁';
-                button.onclick = () => window.close();
-                composer.appendChild(button);
-            }
+            // 清空整個輸入區塊，將其替換為單一的離開按鈕
+            composerEl.innerHTML = '';
+            
+            const button = document.createElement('button');
+            button.className = 'exit-button';
+            button.textContent = '離開網頁';
+            button.onclick = () => window.close();
+            composerEl.appendChild(button);
         }
 
         sendButton.addEventListener('click', () => sendMessage(inputEl.value));
